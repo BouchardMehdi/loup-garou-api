@@ -1,6 +1,6 @@
 # Contrats d'interface préliminaires
 
-Statut : contrats cibles ; les routes de comptes, sessions et salons sont implémentées. Voir le [guide d’authentification](authentication.md) et le [contrat des salons](lobbies.md). Le [lancement des parties et les lectures de rôles personnels](game-start.md) sont également implémentés ; les [actions, votes et résolutions automatiques](game-engine.md) sont également disponibles ; Socket.IO refuse encore les connexions applicatives. Références : [règles](specifications.md), [MCD](data-model.md).
+Statut : contrats cibles ; les routes de comptes, sessions et salons sont implémentées. Voir le [guide d’authentification](authentication.md) et le [contrat des salons](lobbies.md). Le [lancement des parties et les lectures de rôles personnels](game-start.md) sont également implémentés ; les [actions, votes et résolutions automatiques](game-engine.md) sont également disponibles ; les [chats authentifiés et leur historique](chat.md) sont disponibles. Les événements de partie/salon restent cibles. Références : [règles](specifications.md), [MCD](data-model.md).
 
 ## 1. Principes communs
 
@@ -12,7 +12,7 @@ Représentations de ressources et collections : `application/hal+json` avec `_li
 
 Chaque création HTTP renvoie 201 et un header `Location` ; une suppression de session ou d'appartenance réussie renvoie 204. Les lectures réussies renvoient 200. Les formes détaillées des entrées seront inscrites dans OpenAPI au moment du développement de chaque lot.
 
-## 2. Ressources HTTP — comptes, salons, lancement et actions disponibles ; chat/statistiques à venir
+## 2. Ressources HTTP — comptes, salons, lancement et actions et historique de messages disponibles ; statistiques à venir
 
 | Méthode et chemin | Responsabilité | Accès et principales données |
 | --- | --- | --- |
@@ -46,9 +46,9 @@ Conventions de conception : `page` commence à 1, `pageSize` vaut 25 par défaut
 
 Le cache serveur Redis cible la collection publique de statistiques : clé incluant les paramètres de pagination, durée initiale de 30 secondes et invalidation à la fin d'une partie. Les réponses personnelles et secrètes ne sont pas placées dans un cache partagé. Une panne du cache peut conduire à recalculer la réponse ; elle ne doit pas élargir ses droits d'accès.
 
-## 3. Contrats Socket.IO futurs
+## 3. Socket.IO : chat livré et événements de jeu futurs
 
-Transport existant : `/socket.io/`. L'authentification de session doit être implémentée avant d'accepter des connexions. Les noms ci-dessous constituent le vocabulaire initial cible.
+Transport : `/socket.io/`. Les connexions sont authentifiées par cookie et CSRF ; `game:subscribe`, `chat:send`, `chat:message` et `chat:access` sont livrés selon [chat.md](chat.md). Les autres événements ci-dessous restent cibles. Ajouter `chat:access` pour réévaluer les canaux affichés après une résolution.
 
 | Sens | Événement | Comportement |
 | --- | --- | --- |
@@ -75,4 +75,4 @@ Le serveur expose `/api/docs/`, `/api/openapi.json` et désormais `/doc` en dév
 
 Le module comptes ajoute aussi `GET /api/csrf`, `GET /api/users/{userId}` limité à soi-même et `GET /api/sessions/current`. Son guide est la référence pour les validations et statuts effectivement implémentés.
 
-Les schémas HTTP du moteur sont disponibles dans OpenAPI et [game-engine.md](game-engine.md). Les limites des messages et contrats Socket.IO seront figés dans le lot chat ; toute évolution devra être répercutée dans les deux fichiers d'agents et OpenAPI.
+Les schémas HTTP du moteur sont disponibles dans OpenAPI et [game-engine.md](game-engine.md). Le contrat des messages et limites Socket.IO est fixé dans [chat.md](chat.md) ; les événements de partie/salon restent à implémenter ; toute évolution devra être répercutée dans les deux fichiers d'agents et OpenAPI.

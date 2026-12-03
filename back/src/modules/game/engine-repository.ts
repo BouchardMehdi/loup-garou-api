@@ -2,10 +2,12 @@ import type {PrismaClient} from '../../generated/prisma/client.js';
 import {gameInclude,mapGame} from './infrastructure.js';
 import {EngineError,type EngineRepository} from './engine.js';
 
-export function prismaEngine(prisma:PrismaClient):EngineRepository{
+export function prismaEngine(prisma:PrismaClient,onResolved?:(id:string)=>Promise<void>):EngineRepository{
   return {
     dueGames:async(now,limit)=>(await prisma.gamePhase.findMany({where:{resolvedAt:null,deadline:{lte:now},game:{status:'IN_PROGRESS'}},select:{gameId:true},orderBy:[{deadline:'asc'},{id:'asc'}],take:limit})).map(p=>p.gameId),
-    withLockedGame:async(id,work)=>prisma.$transaction(async tx=>{
+    withLockedGame:async(id,work)=>{
+      let resolved=false;
+      const result=await prisma.$transaction(async tx=>{
       const rows=await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "Game" WHERE id = ${id}::uuid FOR UPDATE`;
       if(!rows.length)throw new EngineError('GAME_NOT_FOUND');
       const read=async()=>mapGame(await tx.game.findUniqueOrThrow({where:{id},include:gameInclude}));
@@ -19,6 +21,7 @@ export function prismaEngine(prisma:PrismaClient):EngineRepository{
           return {id:row.id,phaseId:input.phaseId,userId:actor.userId,kind:input.kind,targetUserId:target?.userId??null,inspectionRole:input.inspectionRole,createdAt:input.at};
         },
         resolve:async resolution=>{
+          resolved=true;
           const closed=await tx.gamePhase.updateMany({where:{id:resolution.phaseId,gameId:id,resolvedAt:null},data:{resolvedAt:resolution.at,eliminatedParticipantId:resolution.eliminatedId}});
           if(closed.count!==1)throw new Error('Phase resolution invariant failed');
           if(resolution.eliminatedId){
@@ -31,6 +34,9 @@ export function prismaEngine(prisma:PrismaClient):EngineRepository{
           }else if(resolution.next){await tx.gamePhase.create({data:{gameId:id,...resolution.next}});}
         },
       });
-    },{isolationLevel:'ReadCommitted',timeout:10000}),
+    },{isolationLevel:'ReadCommitted',timeout:10000});
+      if(resolved)await onResolved?.(id);
+      return result;
+    },
   };
 }

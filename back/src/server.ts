@@ -1,3 +1,6 @@
+import {ChatService} from './modules/chat/service.js';
+import {prismaChat} from './modules/chat/infrastructure.js';
+import {createSessionMiddleware,type AccountHttpOptions} from './modules/accounts/http.js';
 import {GameEngine} from './modules/game/engine.js';
 import {prismaEngine} from './modules/game/engine-repository.js';
 import {startGameScheduler} from './modules/game/scheduler.js';
@@ -27,20 +30,20 @@ deps.pool.on('error', () => { logger.error('PostgreSQL pool error'); });
 await deps.redis.connect();
 const prisma = new PrismaClient({ adapter: new PrismaPg(deps.pool) });
 const service = await AccountService.create(prismaUsers(prisma), argonPasswords);
-const engine=new GameEngine(prismaEngine(prisma));
+const chat=new ChatService(prismaChat(prisma));
+const accounts:AccountHttpOptions={service,sessionStore:new RedisStore({client:deps.redis,prefix:'loup:session:',disableTouch:true}),
+  limiter:redisLimiter(deps.redis),secret:config.SESSION_SECRET,secureCookies:config.NODE_ENV==='production',sameSite:config.SESSION_SAME_SITE,
+  ttlSeconds:config.SESSION_TTL_SECONDS,origin:config.APP_ORIGIN,onSessionRevoked:id=>io?.revokeSession(id)};
+accounts.sessionMiddleware=createSessionMiddleware(accounts);
+const engine=new GameEngine(prismaEngine(prisma,async id=>{
+  try{await io?.refreshGame(id);}catch{logger.error('Chat access refresh failed');}
+}));
 const scheduler=startGameScheduler(engine,config.GAME_TICK_INTERVAL_MS,()=>{logger.error('Game phase processing failed');});
-const app = createApp({ origin: config.APP_ORIGIN, trustProxyHops: config.TRUST_PROXY_HOPS,
-  engine,
-  games: new GameService(prismaGames(prisma)),
-  lobbies: new LobbyService(prismaLobbies(prisma)),
-  nodeEnv: config.NODE_ENV, checks: deps.checks, onError: () => { logger.error('Unhandled HTTP error'); },
-  accounts: { service, sessionStore: new RedisStore({ client: deps.redis, prefix: 'loup:session:', disableTouch: true }),
-    limiter: redisLimiter(deps.redis), secret: config.SESSION_SECRET,
-    secureCookies: config.NODE_ENV === 'production', sameSite: config.SESSION_SAME_SITE,
-    ttlSeconds: config.SESSION_TTL_SECONDS, origin: config.APP_ORIGIN },
-});
-const http = createServer(app);
-const io = createRealtimeServer(http, config.APP_ORIGIN);
+const app = createApp({origin:config.APP_ORIGIN,trustProxyHops:config.TRUST_PROXY_HOPS,engine,chat,accounts,
+  games:new GameService(prismaGames(prisma)),lobbies:new LobbyService(prismaLobbies(prisma)),
+  nodeEnv:config.NODE_ENV,checks:deps.checks,onError:()=>{logger.error('Unhandled HTTP error');}});
+const http=createServer(app);
+const io=createRealtimeServer(http,config.APP_ORIGIN,{accounts,chat,onError:()=>{logger.error('Realtime processing failed');}});
 http.on('request', (req, res) => {
   const start = performance.now();
   res.on('finish', () => {

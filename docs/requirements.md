@@ -13,10 +13,10 @@ Légende : **présent** = fichier ou socle disponible ; **conçu** = documenté 
 | MCD | Conçu dans [data-model.md](data-model.md) | Cardinalités et correspondance avec le schéma livré |
 | Au moins quatre endpoints REST orientés ressources | Comptes et salons implémentés : création/lecture de salons et participations ; santé/documentation ne sont pas comptées comme métier | Routes métier fonctionnelles, méthodes, headers et statuts corrects |
 | Hiérarchie de ressources et HAL ou JSON-LD/Hydra | HAL présent sur comptes, salons, parties et choix personnels | `_links`, `_embedded`, navigabilité et projections protégées |
-| Collection paginée | Salons publics paginés implémentés ; historique, messages et statistiques à venir | Pages et liens testés, bornes et ordre stable |
-| WebSocket/SSE ou RPC | Transport Socket.IO présent mais connexions applicatives refusées | Chat et événements authentifiés fonctionnels |
-| Authentification et autorisations | Comptes, salons et droits de lancement/lecture des parties implémentés ; actions autorisées selon rôle/phase ; chats à développer | Tests de confidentialité, sessions et accès inter-parties |
-| ORM et migrations | Comptes, salons, rôles, parties, participants et phases, actions et votes avec quatre migrations ; repositories Prisma implémentés | Client utilisé dans les repositories, migrations versionnées et appliquées |
+| Collection paginée | Salons et messages paginés implémentés ; parties terminées et statistiques à venir | Pages et liens testés, bornes et ordre stable |
+| WebSocket/SSE ou RPC | Chats Socket.IO authentifiés, diffusion autorisée et accusés persistés implémentés | Chat et événements authentifiés fonctionnels |
+| Authentification et autorisations | Comptes, salons et droits de lancement/lecture des parties implémentés ; actions et chats autorisés selon appartenance, rôle et état | Tests de confidentialité, sessions et accès inter-parties |
+| ORM et migrations | Comptes, salons, rôles, parties, participants et phases, actions, votes et messages avec cinq migrations ; repositories Prisma implémentés | Client utilisé dans les repositories, migrations versionnées et appliquées |
 | Cache des réponses d'API avec Redis | Redis provisionné ; politique de statistiques conçue | Réponse servie depuis le cache, expiration et invalidation démontrées |
 | OpenAPI interactive sur `/doc` en développement | `/doc` en développement, `/api/docs/` et contrat des comptes présents | Route demandée accessible en dev et contrat à jour |
 | Déploiement sur VPS de l'école et données de test | Guide présent ; cible confirmée ; déploiement à vérifier | Service accessible et partie démontrable avec données de test sans données personnelles réelles |
@@ -26,11 +26,11 @@ Légende : **présent** = fichier ou socle disponible ; **conçu** = documenté 
 | Images Docker versionnées | Dockerfile et publication GHCR sur tag présents ; exécution à vérifier | Image étiquetée, construite et utilisée pour une livraison |
 | Audits de sécurité du code et des images | Audit npm de production en CI ; analyse de code et scan d'image à compléter | Rapports, décisions de traitement et aucun secret versionné |
 | Monitoring performances/fiabilité et erreurs centralisées | Logs JSON et gestionnaire HTTP présents ; monitoring/centralisation à développer | Traces/métriques, accès aux erreurs et diagnostic d'un incident |
-| Rate-limiting API | Limites des routes applicatives, CSRF, inscriptions et connexions implémentées dans Redis ; chat à venir | Dépassement contrôlé avec réponse 429 ; protection aussi du chat |
+| Rate-limiting API | Limites HTTP et commandes/envois Socket.IO implémentées dans Redis ; CSRF et origines contrôlés | Dépassement contrôlé avec réponse 429 ; protection aussi du chat |
 | Montée en charge cohérente avec le métier | Script santé présent ; scénario métier à développer | Rapport avec hypothèses, ressources VPS, charge, latence, erreurs et limites |
 | Redémarrage après crash ou reboot et healthchecks | Démarrage local, healthchecks et reprise des échéances persistées testés ; crash/reboot VPS à vérifier | Test de crash/reboot, conservation des données et reprise des phases |
 | Domaine indépendant du framework, code maintenable | Comptes, salons et moteur : services et ports indépendants d’Express et Prisma | Tests métier sans Express, Socket.IO ou Prisma |
-| Application fonctionnelle prioritaire sur la complétude | Partie complète jouable via HTTP ; front à intégrer et chats à développer | Démonstration de bout en bout avec les trois rôles |
+| Application fonctionnelle prioritaire sur la complétude | Partie complète via HTTP et chats Socket.IO ; front à intégrer | Démonstration de bout en bout avec les trois rôles |
 | Stack éprouvée Node.js/PHP et composants maintenus | Express/Node.js/TypeScript installés ; versions verrouillées | Choix et risques expliqués, audits suivis |
 | Load balancer et OpenTelemetry avec visualisation, annoncés dans le cours initial | Nginx proxy seul ; plusieurs instances et instrumentation à développer | Démonstration de répartition et observabilité selon attentes de l'enseignant |
 
@@ -50,7 +50,7 @@ Vérifier sous charge les autorisations, l'absence de vote/fin de phase en doubl
 
 1. Comptes/sessions et protections communes implémentés ; vérifier et maintenir le parcours complet sur chaque livraison.
 2. Salons, lancement et moteur de jeu livrés ; maintenir confidentialité, concurrence et reprise des échéances.
-3. Chats autorisés, historique, statistiques et cache.
+3. Chats et historique de messages livrés ; collection des parties terminées, statistiques et cache à développer.
 4. Compléter qualité, sécurité, observabilité, livraison et preuves de déploiement/charge tout au long de ces lots.
 
 Ne pas attendre la fin du jeu pour vérifier l'infrastructure ou les droits. Les rôles exclusifs viennent après une première partie complète et fiable.
@@ -70,3 +70,7 @@ Le 19 novembre 2026 : 42 tests unitaires, 24 tests d'intégration et deux smoke 
 ## Preuves locales du moteur
 
 Le 19 novembre 2026 : 56 tests unitaires/HTTP, 32 tests d’intégration PostgreSQL/Redis et deux smoke tests Docker réussis. Le scénario à six sessions joue jusqu’à la victoire du village et exerce l’ordonnanceur réel. Les tests vérifient aussi victoire des loups, égalités, abstentions, rôles/cibles interdits, choix privés, doublons, résolutions concurrentes et reprise depuis les échéances persistées avec horloge contrôlée. La quatrième migration est appliquée puis réexécutée sans changement sur une base éphémère. Types, ESLint, build, schéma Prisma et audit npm de production réussissent (0 vulnérabilité signalée). Aucun déploiement VPS ni connexion du front n’est réalisé ; les chats restent à développer.
+
+## Preuves locales du chat
+
+Le 3 décembre 2026 : 68 tests unitaires/HTTP et 40 tests d’intégration PostgreSQL/Redis réussis. Les trois smoke tests Docker passent : comptes/salons, partie complète et chats Socket.IO contre l’image runtime. Les tests de chat couvrent WebSocket/polling, session/CSRF/origines, canaux selon rôle/état, deux onglets, révocation, expiration, historique paginé, déduplication et concurrence message/élimination. Cinquième migration additive appliquée, puis seconde exécution sans migration en attente. Types, ESLint, compilation Docker et validation Prisma réussissent. Audit npm de production : 0 vulnérabilité après correctifs compatibles des dépendances transversales. API locale mise à jour et healthy, ports uniquement sur localhost ; front préservé et aucun déploiement VPS. Le guide d’intégration est dans [chat.md](chat.md).

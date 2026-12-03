@@ -1,6 +1,6 @@
 # Authentification — contrat pour le front
 
-Ce dépôt développe uniquement le back-end. Le front est réalisé séparément par le collègue. Les salons, parties et chats restent à implémenter ; Socket.IO refuse encore les connexions applicatives, même après une connexion HTTP réussie.
+Ce dépôt développe uniquement le back-end. Le front est réalisé séparément par le collègue. Les salons, parties et chats sont maintenant implémentés. Socket.IO partage la session HTTP et exige le jeton CSRF de cette session ; voir [le contrat des chats](chat.md).
 
 ## Routes disponibles
 
@@ -89,3 +89,7 @@ Migration `20261119000100_create_users` : table User, identifiant UUID, pseudony
 Le smoke test de la CI s'exécute dans le conteneur API d'un projet Compose éphémère : inscription, empreinte persistée, connexion, rotation, lecture du profil, CSRF et déconnexion. Il n'est pas destiné à une base contenant les utilisateurs réels.
 
 Pour un environnement de développement/test isolé, la commande recommandée est `docker compose --profile test run --build --rm integration` : elle exécute les tests depuis le réseau Docker et ne nécessite pas de publier les bases. Elle ne doit pas être lancée avec la configuration ou la base de production. La CI utilise ce service de test en plus du smoke test HTTP ; l'image de production ne contient pas les tests ni leurs dépendances de développement.
+
+## Sessions et Socket.IO
+
+Le middleware express-session est partagé avec Engine.IO. La socket présente le cookie signé et auth.csrfToken après le login ; le serveur contrôle Origin, la session Redis et l’utilisateur. Le login régénère la session et coupe les sockets attachées à l’ancienne ; le logout coupe toutes celles de la session détruite. Les commandes et diffusions relisent la session, les connexions inactives sont contrôlées chaque seconde et l’expiration absolue reste appliquée. Les commandes Socket.IO ne prolongent pas la session. Réauthentifier puis refaire game:subscribe après expiration ; ne pas conserver un ancien jeton CSRF. Les exemples et erreurs sont dans [chat.md](chat.md).

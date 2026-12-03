@@ -53,6 +53,9 @@ jobs:
       - name: Complete game smoke test
         working-directory: .
         run: docker compose exec -T api node --input-type=module < back/tests/smoke/game-start.mjs
+      - name: Realtime chat smoke test against runtime API
+        working-directory: .
+        run: docker compose --profile test run --no-deps --rm integration node tests/smoke/chat.mjs
       - name: Integration tests inside Docker
         working-directory: .
         run: docker compose --profile test run --rm integration

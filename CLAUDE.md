@@ -14,7 +14,7 @@ Ce document s'adresse à Codex et à Claude Code. Le projet est réalisé en bin
 ## État et périmètre
 
 - Nom provisoire : Loup-Garou API. Dépôt GitHub : `BouchardMehdi/loup-garou-api`.
-- Le socle et les comptes sont implémentés : inscription, sessions Redis, déconnexion et profil privé. Salons et participations sont également implémentés ; lancement et rôles initiaux sont disponibles ; actions, résolution des phases et victoire sont disponibles ; chats, historique paginé et statistiques restent à développer ; Socket.IO est encore fermé aux connexions applicatives.
+- Le socle et les comptes sont implémentés : inscription, sessions Redis, déconnexion et profil privé. Salons et participations sont également implémentés ; lancement et rôles initiaux sont disponibles ; actions, résolution des phases et victoire sont disponibles ; chats Socket.IO et historiques de messages sont disponibles ; historique des parties et statistiques restent à développer.
 - La stack ci-dessous est validée. Consulter back/package.json, le README et deploy.md pour les versions, commandes et procédures disponibles.
 - Ne pas démarrer une nouvelle étape de développement sur la seule base de ce document : respecter la demande en cours.
 - Communiquer et écrire la documentation en français. Utiliser l'anglais pour les identifiants de code et des noms cohérents dans l'API.
@@ -33,7 +33,7 @@ Ce document s'adresse à Codex et à Claude Code. Le projet est réalisé en bin
 ## Règles de la première version
 
 - Source de vérité fonctionnelle : `docs/specifications.md` ; MCD : `docs/data-model.md` ; interfaces futures : `docs/interfaces.md` ; conformité : `docs/requirements.md`.
-- Ces documents décrivent le jeu cible. Les lots comptes, salons, lancement et moteur sont disponibles ; consulter `docs/authentication.md`, `docs/lobbies.md`, `docs/game-start.md` et `docs/game-engine.md` pour les contrats implémentés et exemples pour le front.
+- Ces documents décrivent le jeu cible. Les lots comptes, salons, lancement et moteur sont disponibles ; consulter `docs/authentication.md`, `docs/lobbies.md`, `docs/game-start.md`, `docs/game-engine.md` et `docs/chat.md` pour les contrats implémentés et exemples pour le front.
 - 6 à 12 joueurs ; une voyante, un loup pour 6–7 joueurs, deux pour 8–10 et trois pour 11–12, autres joueurs villageois.
 - Victoire du village sans loup vivant ; victoire des loups à parité ou majorité des vivants. Les morts partagent le résultat de leur camp.
 - Départ de nuit, puis débat et vote. Durées entières réglables de 30 à 300 secondes ; valeurs initiales débat/vote/nuit : 180/60/60.
@@ -80,7 +80,7 @@ Les accès sont indépendants de la phase jour/nuit. Le chat public est commun a
 
 - Redis sert aussi à l'adaptateur Socket.IO lorsque plusieurs instances sont déployées. Configurer l'affinité des sessions si le transport long-polling est conservé.
 - PostgreSQL conserve les données durables, dont les messages. Ne pas utiliser la mémoire d'une instance comme seule source de vérité des parties en déploiement multiple.
-- Fixer des versions compatibles à l'initialisation et committer le fichier de verrouillage des dépendances.
+- Fixer des versions compatibles et committer le verrou npm. Overrides de sécurité ws=8.23.0 et effect=3.22.1 : conserver leurs correctifs ou les réévaluer avec audit et tests ; voir docs/chat.md.
 
 ## Architecture et fiabilité
 
@@ -114,7 +114,7 @@ Les accès sont indépendants de la phase jour/nuit. Le chat public est commun a
 
 - Notre périmètre de travail est le back-end. Le front Vue ajouté par le collègue est présent dans `front/` ; préserver son code et ne pas le modifier sans demande explicite. Documenter les contrats API nécessaires à son intégration.
 - Depuis `back/` : `npm ci`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run build`, `npm run prisma:validate`.
-- Prisma contient User, Lobby et LobbyMembership avec leurs migrations. Génération avant typecheck/build, adaptateur PostgreSQL et repository utilisés pour les comptes ; le client généré reste ignoré par Git. Role, Game, GameParticipant et GamePhase sont désormais présents ; NightAction et VillageVote sont ajoutés par la quatrième migration ; messages à venir.
+- Prisma contient User, Lobby et LobbyMembership avec leurs migrations. Génération avant typecheck/build, adaptateur PostgreSQL et repository utilisés pour les comptes ; le client généré reste ignoré par Git. Role, Game, GameParticipant et GamePhase sont désormais présents ; NightAction et VillageVote sont ajoutés par la quatrième migration ; ChatMessage est ajouté par la cinquième migration.
 - Infrastructure : VPS Linux de l’école, confirmé par l’utilisateur ; Nginx et Certbot sur l’hôte ; API, PostgreSQL et Redis dans Docker Compose. DNS des sous-domaines chez Hostinger ; site principal conservé chez Hostinger.
 - Le dépôt GitHub est public, selon confirmation de l’utilisateur le 19 novembre 2026. Ne pas traiter cette visibilité comme une autorisation de publier des secrets ; GHCR possède ses propres droits d’accès.
 - Conserver à la racine `docker-compose.yml`, `.env.example`, `README.md` et `deploy.md`, à actualiser avec chaque nouvelle variable ou étape d'exploitation.
@@ -124,7 +124,7 @@ Les accès sont indépendants de la phase jour/nuit. Le chat public est commun a
 - Nginx transmet `/api/` et `/socket.io/`, avec upgrade WebSocket et en-têtes du proxy. Préserver les modifications TLS de Certbot.
 - Conserver les volumes PostgreSQL/Redis. Pour les mises à jour habituelles : `git pull --ff-only` puis `docker compose up -d --build`, sans `docker compose down` ni suppression de volumes.
 - Prévoir sauvegarde et migration contrôlée lors des futures évolutions de schéma. Les secrets restent hors Git.
-- Une partie complète est jouable via HTTP : comptes, salons, lancement, actions, résolution et victoire sont disponibles ; chats à développer. OpenTelemetry/Jaeger, plusieurs instances et déploiement sans interruption restent à intégrer.
+- Une partie complète est jouable via HTTP : comptes, salons, lancement, actions, résolution et victoire sont disponibles ; chats et historiques de messages disponibles ; statistiques à développer. OpenTelemetry/Jaeger, plusieurs instances et déploiement sans interruption restent à intégrer.
 - Aucun déploiement distant autorisé par ces seules consignes : suivre la demande de l'utilisateur.
 
 ## Contrat des comptes et coordination du front
@@ -149,7 +149,7 @@ Les accès sont indépendants de la phase jour/nuit. Le chat public est commun a
 - Un index unique partiel SQL garantit une seule adhésion active par utilisateur/salon ; conserver cet index et les CHECK lors des futures migrations. Une réadhésion crée une nouvelle ligne ; leftAt conserve l’historique des départs.
 - Départ du propriétaire : transfert au plus ancien membre restant, départage par ID ; dernier départ : CLOSED. Une déconnexion n’est pas un départ. Les mutations sont refusées hors WAITING.
 - Les membres sont projetés par userId, username et joinedAt, sans données de compte privées. Pagination HAL 25 par défaut, taille 1–100, tri createdAt/id décroissant.
-- Le front existant utilise encore ses données simulées ; ne pas prétendre qu’il est connecté aux nouvelles routes. Socket.IO reste refusé et n’émet pas encore lobby:updated.
+- Le front existant utilise encore ses données simulées ; ne pas prétendre qu’il est connecté aux nouvelles routes. Socket.IO accepte les sessions de chat authentifiées mais n’émet pas encore lobby:updated.
 
 ## Contrat du lancement des parties
 
@@ -173,14 +173,25 @@ Les accès sont indépendants de la phase jour/nuit. Le chat public est commun a
 - Worker inclus dans l’API, contrôle toutes les GAME_TICK_INTERVAL_MS (1000 par défaut, 250–60000), lots de 50. Reprise des échéances persistées au démarrage ; nouvelle phase à la résolution effective avec sa durée entière. Aucune route de résolution manuelle.
 - À partir de l’échéance, refuser le choix ; une résolution échue reste committée même si le choix tardif est refusé. Vérifier après acquisition du verrou.
 - Projection collective : phase, états vivants/morts, lastResolution et victoire ; pas de choix ni inspection. Route personnelle : currentChoice et inspections de la voyante, conservées après élimination. Rôles collectifs révélés aux participants après FINISHED seulement.
-- Victoire : partie FINISHED et salon FINISHED atomiquement, aucune phase ouverte, mutations refusées. HTTP peut être interrogé périodiquement ; Socket.IO est encore fermé. Ne pas présenter les chats/statistiques comme disponibles.
+- Victoire : partie FINISHED et salon FINISHED atomiquement, aucune phase ouverte, mutations refusées. HTTP reste interrogé périodiquement pour les phases ; les chats Socket.IO sont disponibles. Ne pas présenter les statistiques comme disponibles.
+
+## Contrat des chats livrés
+
+- Source : `docs/chat.md`. Connexion Socket.IO par cookie/session Redis et auth.csrfToken, Origin exact APP_ORIGIN ; middleware partagé HTTP/Engine.IO. Front recommandé en transport websocket ; aucun JWT/localStorage.
+- `game:subscribe {gameId}` remplace l’abonnement courant ; rooms exclusivement côté serveur. `chat:send {gameId,channel,clientMessageId,text}` exige abonnement, accusé et droits actuels. `chat:message` ne diffuse que les champs du message ; `chat:access` actualise les droits après résolution.
+- Texte brut nettoyé, 1–1000 unités UTF-16 ; refuser contrôles sauf saut de ligne et champs supplémentaires. UUID client unique par partie/canal/auteur ; même contenu renvoyé sans duplication, contenu différent refusé. Vue doit échapper le texte.
+- Lecture HAL : GET /api/games/{id}/channels/{channel}/messages, page 1, pageSize 25, max100, tri createdAt/id décroissants, no-store. Même matrice d’accès pour lecture, envoi et réception ; pas d’élargissement après mort ou reconnexion.
+- ChatService reste indépendant du transport. Repository et diffusion utilisent le verrou Game du moteur ; messages committés avant diffusion/ack. Session relue avant commandes et destinataires, sans deuxième connexion PostgreSQL sous verrou. Les rooms seules ne donnent jamais le droit de recevoir.
+- Logout/renouvellement de session retire ses sockets locales ; contrôle périodique des connexions inactives et expiration absolue. Redis indisponible : refus. Limites partagées par utilisateur : 120 commandes/min, 20 envois/10s ; 60 handshakes/min/adresse TCP du pair, 6 sockets/utilisateur/instance et 4 commandes en cours/socket.
+- Une seule instance API à ce stade. Avant déploiement multiple : adaptateur Redis Socket.IO et propagation des révocations/résolutions à ajouter. Reconnexion : refaire subscribe et relire l’historique, fusion par id ; pas de récupération automatique des rooms/paquets secrets.
+- POST_GAME ouvert à tous les participants après victoire ; anciens canaux en lecture seule selon état/rôle final. Messages immuables, conservation/purge à définir. Aucun événement de lancement/phase/salon émis par ce lot.
 
 ## Décisions encore ouvertes
 
 - Pouvoirs, camps, interactions et droits des futurs rôles exclusifs ; sélection des rôles par salon au-delà de la composition V1.
 - Politique de conservation et de suppression de compte avant utilisation de données réelles.
-- Schémas des messages Socket.IO : à figer dans le lot chat ; entrées HTTP du moteur documentées dans docs/game-engine.md. Le contrat des comptes et le cycle des sessions sont documentés dans `docs/authentication.md`.
-- Traduction des entités de partie du MCD en schéma Prisma, transactions et migrations compatibles ; User, Lobby, LobbyMembership, Role, Game, GameParticipant, GamePhase, NightAction et VillageVote sont déjà implémentés.
+- Événements Socket.IO de phases/salons : à définir ; messages chat figés dans docs/chat.md ; entrées HTTP du moteur documentées dans docs/game-engine.md. Le contrat des comptes et le cycle des sessions sont documentés dans `docs/authentication.md`.
+- Traduction des entités de partie du MCD en schéma Prisma, transactions et migrations compatibles ; User, Lobby, LobbyMembership, Role, Game, GameParticipant, GamePhase, NightAction, VillageVote et ChatMessage sont déjà implémentés.
 - Revanche dans le même salon, spectateurs, modération et abandon explicite : hors V1, ne pas les ajouter implicitement.
 
 Ne pas présenter ces points comme déjà décidés. Demander une précision lorsqu'une décision conditionne le comportement à implémenter ; poursuivre les travaux indépendants utiles.
@@ -237,4 +248,9 @@ Une fois une décision validée, mettre aussi à jour la section concernée ci-d
 <!--
 2026-11-19 | IMPLÉMENTÉ | Moteur de jeu HTTP
 Actions nocturnes privées, inspection, débat et vote, abstentions, égalités, éliminations, deux victoires et reprise des échéances persistées ajoutés. Transactions sous verrou Game, contraintes composites et quatrième migration. Front préservé ; contrat docs/game-engine.md. Chat et notifications Socket.IO restent pour le prochain lot.
+-->
+
+<!--
+2026-12-03 | IMPLÉMENTÉ | Chats Socket.IO et historique protégé
+Quatre canaux public/loups/morts/après-partie, sessions/CSRF partagés, messages PostgreSQL, déduplication, pagination HAL et révocation sur toutes les sockets locales ajoutés. Matrice rôle/état appliquée à lecture/envoi/diffusion ; cinquième migration additive. Front préservé ; intégration dans docs/chat.md. Historique des parties, statistiques et déploiement multi-instance restent à développer.
 -->

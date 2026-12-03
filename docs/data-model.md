@@ -1,6 +1,6 @@
 # Modèle conceptuel de données — première version
 
-Statut : conception cible, implémentée pour USER, LOBBY, LOBBY_MEMBERSHIP, ROLE, GAME, GAME_PARTICIPANT et PHASE (GamePhase dans Prisma), NIGHT_ACTION (NightAction) et VOTE (VillageVote). Les messages restent à implémenter. Le champ technique usernameKey assure l’unicité insensible à la casse et n’est pas exposé par l’API. Ce document décrit des entités, attributs métier et cardinalités ; les types SQL, index et migrations seront conçus lors de l'implémentation.
+Statut : conception cible, implémentée pour USER, LOBBY, LOBBY_MEMBERSHIP, ROLE, GAME, GAME_PARTICIPANT et PHASE (GamePhase dans Prisma), NIGHT_ACTION (NightAction) et VOTE (VillageVote). ChatMessage est maintenant implémenté ; CHAT_CHANNEL est représenté par une enum fixe sans table distincte. Le champ technique usernameKey assure l’unicité insensible à la casse et n’est pas exposé par l’API. Ce document décrit des entités, attributs métier et cardinalités ; les types SQL, index et migrations seront conçus lors de l'implémentation.
 
 Référence : [spécifications](specifications.md).
 
@@ -17,7 +17,7 @@ Référence : [spécifications](specifications.md).
 | PHASE | Identifiant, numéro de cycle, type, début, échéance, résolution éventuelle | Nuit, débat ou vote ; un seul état courant par partie |
 | NIGHT_ACTION | Identifiant, nature, validation, éventuel résultat privé d'inspection | Choix d'un acteur de nuit, avec cible facultative pour abstention |
 | VOTE | Identifiant, date de validation | Bulletin du village, cible facultative pour abstention |
-| CHAT_CHANNEL | Identifiant, type PUBLIC/WOLVES/DEAD/POST_GAME | Canal d'une seule partie |
+| CHAT_CHANNEL | Type PUBLIC/WOLVES/DEAD/POST_GAME, lié à une partie | Canal conceptuel ; enum ChatChannel portée par ChatMessage dans Prisma |
 | CHAT_MESSAGE | Identifiant, identifiant client de déduplication, contenu, date serveur | Message immuable attribué à un participant et un canal |
 
 Une session d'authentification est stockée dans Redis : elle référence USER sans constituer une table PostgreSQL du MCD. Les statistiques sont calculées à partir des parties terminées et de leurs participants, et les réponses publiques peuvent être mises en cache ; ne pas créer une deuxième vérité pour les résultats.
@@ -83,3 +83,7 @@ Game possède un lien unique vers Lobby et copie les durées ; GameParticipant r
 ## Traduction Prisma du moteur livré
 
 NightAction et VillageVote sont uniques par phase/acteur. Leurs clés étrangères composites et la victime de GamePhase référencent des participants de la même partie. NightAction conserve la nature déduite du rôle et le résultat privé d’inspection ; cible null signifie abstention. La quatrième migration ajoute ces contraintes et un index des échéances non résolues. Les contrôles vivant/rôle/phase et la résolution transactionnelle sont décrits dans [game-engine.md](game-engine.md).
+
+## Traduction Prisma du chat livré
+
+La cinquième migration ajoute ChatMessage : partie, canal enum, auteur GameParticipant, identifiant client UUID, texte et date. La clé étrangère composite auteur/partie interdit les auteurs d’une autre partie. L’unicité gameId/channel/authorId/clientMessageId évite les doublons ; l’index gameId/channel/createdAt/id sert les lectures ordonnées. Les droits ne sont pas figés sur le message : ils sont recalculés depuis rôle et état actuels du lecteur. Aucun canal de chat ne se crée depuis le client. Voir [chat.md](chat.md).

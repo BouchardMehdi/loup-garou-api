@@ -1,6 +1,6 @@
 # Lancement des parties — contrat back-end
 
-Cette étape permet de démarrer une partie, d'attribuer les rôles et de lire les informations autorisées. Le front du collègue n'est pas modifié. Les actions nocturnes, votes, éliminations et victoire sont désormais disponibles selon le [contrat du moteur](game-engine.md). Les chats et notifications Socket.IO restent à développer.
+Cette étape permet de démarrer une partie, d'attribuer les rôles et de lire les informations autorisées. Le front du collègue n'est pas modifié. Les actions nocturnes, votes, éliminations et victoire sont désormais disponibles selon le [contrat du moteur](game-engine.md). Les [chats Socket.IO](chat.md) sont disponibles ; les notifications de lancement/phase restent à développer.
 
 ## Routes disponibles
 

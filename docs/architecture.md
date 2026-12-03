@@ -40,15 +40,15 @@ La cible est le VPS de l'école, confirmé par le propriétaire. Le port hôte e
 - `src/config/` : validation de configuration et construction des URL sans journaliser les secrets.
 - `src/http/` : contrat OpenAPI initial.
 - `src/infrastructure/` : connexions PostgreSQL/Redis, actuellement utilisées pour la readiness.
-- `src/realtime/` : serveur Socket.IO ; connexions refusées tant que l'authentification n'est pas implémentée.
-- `src/modules/` : comptes, salons et moteur de jeu implémentés ; chat et statistiques à venir.
-- `prisma/` : comptes, salons, catalogue de rôles, parties, participants et phases, actions et votes avec quatre migrations ; repositories Prisma des comptes, salons, lancement et moteur.
+- `src/realtime/` : serveur Socket.IO avec session/CSRF partagés, souscription et diffusion contrôlées.
+- `src/modules/` : comptes, salons, moteur et chat implémentés ; statistiques à venir.
+- `prisma/` : comptes, salons, catalogue de rôles, parties, participants et phases, actions, votes et messages avec cinq migrations ; repositories Prisma des comptes, salons, lancement et moteur.
 
 ## Étapes suivantes
 
 Documents de conception : [spécifications](specifications.md), [MCD](data-model.md), [contrats préliminaires](interfaces.md) et [suivi des exigences](requirements.md).
 
-Les comptes sont livrés avec sessions Redis, Argon2id, protection CSRF et limitation des requêtes : voir le [contrat pour le front](authentication.md). Le front est réalisé séparément par le collègue ; aucune application front n’est ajoutée ici. Les salons et participations sont disponibles selon [leur contrat](lobbies.md). Le moteur de jeu est implémenté ; les chats restent à développer et Socket.IO reste fermé aux connexions applicatives.
+Les comptes sont livrés avec sessions Redis, Argon2id, protection CSRF et limitation des requêtes : voir le [contrat pour le front](authentication.md). Le front est réalisé séparément par le collègue ; aucune application front n’est ajoutée ici. Les salons et participations sont disponibles selon [leur contrat](lobbies.md). Le moteur et les chats sont implémentés. Socket.IO partage les sessions HTTP et filtre chaque diffusion selon la partie, l’état et le rôle ; voir [chat.md](chat.md).
 
 L'instrumentation OpenTelemetry/Jaeger, l'adaptateur Redis Socket.IO et le déploiement de plusieurs instances restent à implémenter. La configuration actuelle lance une seule instance : Nginx agit comme reverse proxy, sans répartition effective entre plusieurs serveurs. Le load balancing demandé dans le cours nécessitera une étape dédiée.
 
@@ -108,4 +108,8 @@ Le pilote pg 8 émet un avertissement de dépréciation sur certaines requêtes 
 
 ## Moteur de jeu livré
 
-GameEngine calcule les choix autorisés et résolutions sans dépendre d’Express ni de Prisma. prismaEngine verrouille Game avec SELECT FOR UPDATE avant lecture et enregistre choix, phase, élimination et victoire atomiquement. Le worker démarre avec l’API, traite les échéances persistées par lots de 50 et attend son traitement courant à l’arrêt. Les validations tardives peuvent déclencher la résolution échue, qui reste committée même quand le choix tardif est refusé. Les snapshots privés ne sont ni sérialisés directement ni journalisés. Aucun événement Socket.IO n’est encore émis. Voir [le contrat du moteur](game-engine.md).
+GameEngine calcule les choix autorisés et résolutions sans dépendre d’Express ni de Prisma. prismaEngine verrouille Game avec SELECT FOR UPDATE avant lecture et enregistre choix, phase, élimination et victoire atomiquement. Le worker démarre avec l’API, traite les échéances persistées par lots de 50 et attend son traitement courant à l’arrêt. Les validations tardives peuvent déclencher la résolution échue, qui reste committée même quand le choix tardif est refusé. Les snapshots privés ne sont ni sérialisés directement ni journalisés. Le moteur notifie maintenant le module temps réel après commit pour réévaluer les droits de chat ; aucun événement de phase n’est encore émis. Voir [le contrat du moteur](game-engine.md).
+
+## Chats livrés
+
+ChatService et la matrice d’accès restent indépendants des transports. Le repository vérifie les droits et écrit/lit sous le verrou Game du moteur. La diffusion a lieu après commit dans une nouvelle lecture verrouillée, ce qui empêche une élimination concurrente d’élargir les destinataires. Le transport vérifie les sessions dans Redis, choisit les rooms et filtre aussi chaque destinataire avant émission ; les rooms seules ne suffisent pas. Aucun chargement de profil sur une deuxième connexion PostgreSQL n’est effectué sous ce verrou : la clé étrangère de participation garantit le compte, évitant la saturation du pool. Les messages sont durables, mais la diffusion en direct n’a pas de rattrapage automatique ; le front relit l’historique autorisé. Le déploiement demeure limité à une instance avant ajout de l’adaptateur Redis et propagation des révocations.

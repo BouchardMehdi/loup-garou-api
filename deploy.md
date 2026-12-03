@@ -1,6 +1,6 @@
 # Déploiement sur le VPS Linux de l’école
 
-Ce guide concerne l’API avec comptes, salons et moteur de jeu. Les chats et statistiques restent à développer ; ce guide ne les ajoute pas et n'effectue aucune action sur le VPS à lui seul.
+Ce guide concerne l’API avec comptes, salons et moteur de jeu. Les chats authentifiés sont inclus, les statistiques restent à développer ; ce guide n’effectue pas leur implémentation et n'effectue aucune action sur le VPS à lui seul.
 
 ## Infrastructure retenue
 
@@ -102,13 +102,13 @@ sudo certbot renew --dry-run
 
 Le renouvellement doit être planifié par le mécanisme fourni à l'installation de Certbot. Ne pas recopier le modèle HTTP du dépôt sur une configuration modifiée par Certbot sans conserver les directives TLS.
 
-Vérifier le transport Socket.IO, même si les connexions applicatives sont actuellement refusées :
+Vérifier le transport Socket.IO avec l’origine autorisée (sans session/CSRF, la connexion applicative restera refusée) :
 
 ```bash
-curl --fail 'https://loup-garou.bouchard-mehdi.fr/socket.io/?EIO=4&transport=polling'
+curl --fail -H 'Origin: https://loup-garou.bouchard-mehdi.fr' 'https://loup-garou.bouchard-mehdi.fr/socket.io/?EIO=4&transport=polling'
 ```
 
-Une ouverture de transport ne signifie pas qu'un utilisateur est authentifié ; le namespace refuse actuellement toutes les connexions. Les tests du dépôt vérifient ce refus.
+Une ouverture de transport ne signifie pas qu'un utilisateur est authentifié ; le namespace vérifie ensuite le cookie, la session et le jeton CSRF. Les tests vérifient connexions valides et refus des sessions/origines invalides.
 
 ## 6. Mettre à jour
 
@@ -127,7 +127,7 @@ Ne pas exécuter `docker compose down` pour une mise à jour habituelle. Ne pas 
 
 ### Migrations de base de données
 
-Les migrations créent les comptes, salons et participations, puis ajoutent le catalogue de rôles, les parties, les participants et phases initiales, sans supprimer les comptes existants. L’index partiel d’adhésion active et les CHECK métier sont intégrés à la seconde migration ; la troisième initialise les rôles et garantit une seule phase ouverte par partie. La quatrième migration ajoute actions, votes, victime de phase, clés étrangères composites et index des échéances. Conserver ces index dans les migrations futures. `docker compose up -d --build` reconstruit l’API et l’outil de migration ; le service ponctuel `migrate` exécute `prisma migrate deploy` avant le démarrage de l’API. Une base neuve est initialisée et une base déjà à jour ne rejoue pas les migrations appliquées.
+Les migrations créent les comptes, salons et participations, puis ajoutent le catalogue de rôles, les parties, les participants et phases initiales, sans supprimer les comptes existants. L’index partiel d’adhésion active et les CHECK métier sont intégrés à la seconde migration ; la troisième initialise les rôles et garantit une seule phase ouverte par partie. La quatrième migration ajoute actions, votes, victime de phase, clés étrangères composites et index des échéances. La cinquième ajoute les messages de chat durables et leur unicité de déduplication. Conserver ces index dans les migrations futures. `docker compose up -d --build` reconstruit l’API et l’outil de migration ; le service ponctuel `migrate` exécute `prisma migrate deploy` avant le démarrage de l’API. Une base neuve est initialisée et une base déjà à jour ne rejoue pas les migrations appliquées.
 
 Sauvegarder avant toute évolution de schéma. Pour une livraison nécessitant un contrôle séparé :
 
@@ -166,4 +166,10 @@ Aucun déploiement automatique, secret VPS, utilisateur distant ni connexion SSH
 
 ## Reprise des parties et ordonnanceur
 
-`GAME_TICK_INTERVAL_MS=1000` règle le contrôle des échéances (250–60000 ms). Le worker est inclus dans l’API : aucun cron ni conteneur supplémentaire. Au redémarrage, il résout les phases échues depuis PostgreSQL ; la nouvelle phase commence avec sa durée entière. Les volumes PostgreSQL doivent donc être conservés lors des mises à jour. Plusieurs traitements sont sérialisés par verrou de partie ; le Compose actuel conserve une seule instance. Aucun chat ni événement Socket.IO métier n’est encore disponible. Voir [le contrat du moteur](docs/game-engine.md).
+`GAME_TICK_INTERVAL_MS=1000` règle le contrôle des échéances (250–60000 ms). Le worker est inclus dans l’API : aucun cron ni conteneur supplémentaire. Au redémarrage, il résout les phases échues depuis PostgreSQL ; la nouvelle phase commence avec sa durée entière. Les volumes PostgreSQL doivent donc être conservés lors des mises à jour. Plusieurs traitements sont sérialisés par verrou de partie ; le Compose actuel conserve une seule instance. Les chats Socket.IO sont disponibles selon [leur contrat](docs/chat.md) ; les événements de phase restent à développer. Voir [le contrat du moteur](docs/game-engine.md).
+
+## Chats et sessions persistantes
+
+Le service API inclut Socket.IO, sans nouveau port ni variable de secret. PostgreSQL conserve les messages ; Redis conserve les sessions et limites. Après redémarrage, le client se reconnecte avec une session valide, refait game:subscribe et recharge l’historique autorisé. Nginx doit conserver le proxy `/socket.io/`, Upgrade/Connection et son timeout de 75 s. Le navigateur doit envoyer Origin égal à APP_ORIGIN et le jeton CSRF de sa session ; l’exemple front utilise le transport websocket.
+
+Conserver une seule instance d’API pour cette livraison : adaptateur Redis Socket.IO et propagation entre instances ne sont pas encore implémentés. Les limites de handshake utilisent l’adresse TCP du proxy ; les limites de messages sont partagées par utilisateur. Vérifier le [contrat des chats](docs/chat.md) avant l’intégration front. Ne pas exécuter les scripts smoke contre les comptes réels ; les commandes CI sont réservées aux bases éphémères.

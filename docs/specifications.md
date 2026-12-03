@@ -1,6 +1,6 @@
 # Spécifications fonctionnelles — première version
 
-Statut : conception validée le 19 novembre 2026, partiellement implémentée. Les comptes et sessions sont disponibles selon le [guide d’authentification](authentication.md), ainsi que les [salons et participations](lobbies.md). Le [lancement et les rôles personnels](game-start.md) sont disponibles ; les [actions, transitions et victoires](game-engine.md) sont implémentées. Les chats, historique paginé et statistiques restent à développer. Référence du cours : « projet-consignes.pdf » fourni par l'enseignant en novembre 2026.
+Statut : conception validée le 19 novembre 2026, partiellement implémentée. Les comptes et sessions sont disponibles selon le [guide d’authentification](authentication.md), ainsi que les [salons et participations](lobbies.md). Le [lancement et les rôles personnels](game-start.md) sont disponibles ; les [actions, transitions et victoires](game-engine.md) sont implémentées. Les [chats et historiques de messages](chat.md) sont disponibles ; collection des parties terminées et statistiques à développer. Référence du cours : « projet-consignes.pdf » fourni par l'enseignant en novembre 2026.
 
 Documents associés : [MCD](data-model.md), [interfaces préliminaires](interfaces.md), [architecture et contexte C4](architecture.md), [suivi des exigences](requirements.md).
 
@@ -122,4 +122,4 @@ Ces scénarios sont à convertir en tests lors du développement ; ils ne décri
 
 ## 8. Évolutions hors de cette branche
 
-Comptes, sessions, salons, lancement, actions, résolution et victoire sont livrés. Développer ensuite les chats, historique et statistiques avec migrations et tests. Les futurs rôles exclusifs devront décrire camp, pouvoir, phase, limites, interactions, victoire et droits de chat avant leur implémentation. La documentation de conception seule ne prouve pas la conformité technique du produit final.
+Comptes, sessions, salons, lancement, actions, résolution et victoire sont livrés. Les chats et historiques de messages sont également livrés. Développer ensuite la collection des parties terminées et les statistiques avec cache, migrations et tests. Les futurs rôles exclusifs devront décrire camp, pouvoir, phase, limites, interactions, victoire et droits de chat avant leur implémentation. La documentation de conception seule ne prouve pas la conformité technique du produit final.

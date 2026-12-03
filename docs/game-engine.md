@@ -1,6 +1,6 @@
 # Moteur de jeu — contrat back-end
 
-Le jeu peut être joué jusqu'à la victoire avec les trois rôles via HTTP. Le front Vue du collègue est conservé. Les chats, événements Socket.IO, historique paginé et statistiques restent à développer. Voir [lancement](game-start.md) et [authentification](authentication.md).
+Le jeu peut être joué jusqu'à la victoire avec les trois rôles via HTTP. Le front Vue du collègue est conservé. Les [chats Socket.IO et historiques de messages](chat.md) sont désormais disponibles. Événements de phase, collection des parties terminées et statistiques restent à développer. Voir [lancement](game-start.md) et [authentification](authentication.md).
 
 ## Actions et votes
 
@@ -55,13 +55,13 @@ Un ordonnanceur démarre avec l'API, consulte PostgreSQL toutes les `GAME_TICK_I
 
 `GET /api/games/{gameId}/participants/me` ajoute `currentChoice` (son choix pour la phase ouverte ou null) et `inspections` (phaseId, targetUserId, role, createdAt ; seulement ses découvertes de voyante, y compris après élimination). Les coéquipiers loups vivants ne sont exposés qu'à un loup vivant. Les résultats individuels des autres participants ne sont jamais lisibles, même avec leur identifiant de ressource.
 
-Pour le front : relire les deux états après une action et périodiquement pendant la partie, par exemple toutes les deux secondes, avec reprise après reconnexion. Afficher le compte à rebours à partir de l'échéance serveur ; le serveur reste l'arbitre. Socket.IO refuse encore les connexions et n'émet aucun événement de phase. Les réponses personnelles utilisent `Cache-Control: no-store`.
+Pour le front : relire les deux états après une action et périodiquement pendant la partie, par exemple toutes les deux secondes, avec reprise après reconnexion. Afficher le compte à rebours à partir de l'échéance serveur ; le serveur reste l'arbitre. Socket.IO accepte maintenant les connexions de chat authentifiées, mais n’émet aucun événement de phase ; continuer cette lecture périodique du jeu. Les réponses personnelles utilisent `Cache-Control: no-store`.
 
 ## Fin de partie
 
 Après chaque résolution nocturne ou de vote : aucun loup vivant → `VILLAGE` ; loups au moins aussi nombreux que les autres vivants → `WEREWOLVES`. Sinon la partie continue. Les participants morts partagent le résultat de leur camp.
 
-La victoire enregistre `status: FINISHED`, `winner`, `finishedAt`, clôture la phase et passe le salon à `FINISHED`, sans créer de phase suivante. `phase` devient null. La projection collective révèle alors `role` et `team` de tous les participants, aux seuls participants ; les non-participants restent refusés. Aucun chat d'après-partie n'est encore ouvert par cette livraison.
+La victoire enregistre `status: FINISHED`, `winner`, `finishedAt`, clôture la phase et passe le salon à `FINISHED`, sans créer de phase suivante. `phase` devient null. La projection collective révèle alors `role` et `team` de tous les participants, aux seuls participants ; les non-participants restent refusés. Le lot chat ouvre désormais POST_GAME à tous les participants et conserve les droits finaux sur les historiques des anciens canaux : voir [chat.md](chat.md).
 
 ## Erreurs
 

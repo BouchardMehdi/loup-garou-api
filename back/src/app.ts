@@ -1,3 +1,6 @@
+import {ChatError} from './modules/chat/domain.js';
+import type {ChatService} from './modules/chat/service.js';
+import {chatRouter} from './modules/chat/http.js';
 import {EngineError,type GameEngine} from './modules/game/engine.js';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet from 'helmet';
@@ -17,7 +20,7 @@ import { openApiDocument } from './http/openapi.js';
 
 export function createApp(options: {
   origin: string; trustProxyHops: number; checks: DependencyChecks;
-  engine?:GameEngine; games?: GameService; lobbies?: LobbyService; accounts?: AccountHttpOptions; nodeEnv?: string; onError?: () => void;
+  chat?:ChatService; engine?:GameEngine; games?: GameService; lobbies?: LobbyService; accounts?: AccountHttpOptions; nodeEnv?: string; onError?: () => void;
 }) {
   const app = express();
   app.disable('x-powered-by');
@@ -42,14 +45,19 @@ export function createApp(options: {
   app.get('/api/openapi.json', (_req, res) => { res.json(openApiDocument); });
   app.use('/api/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
   if (options.nodeEnv === 'development') app.use('/doc', swaggerUi.serve, swaggerUi.setup(openApiDocument));
-  if ((options.lobbies || options.games) && !options.accounts) throw new Error('Lobby routes require account security middleware');
+  if ((options.lobbies || options.games || options.chat) && !options.accounts) throw new Error('Lobby routes require account security middleware');
   if (options.accounts) {
     app.use('/api', accountRouter(options.accounts));
     if (options.lobbies) app.use('/api', lobbyRouter({ service: options.lobbies, accounts: options.accounts.service, limiter: options.accounts.limiter }));
+    if (options.chat) app.use('/api', chatRouter(options.chat, options.accounts.service));
     if (options.games) app.use('/api', gameRouter({ engine:options.engine, service: options.games, accounts: options.accounts.service, limiter: options.accounts.limiter }));
   }
   app.use((_req, res) => { res.status(404).json({ error: 'Not found' }); });
   const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+    if(error instanceof ChatError){
+      const status=error.code==='GAME_NOT_FOUND'?404:error.code==='CHANNEL_FORBIDDEN'?403:409;
+      res.status(status).json({code:error.code,error:status===404?'Game not found':status===403?'Channel forbidden':'Chat state conflict'});return;
+    }
     if(error instanceof EngineError){
       const status=['GAME_NOT_FOUND','CHOICE_NOT_FOUND','TARGET_NOT_FOUND'].includes(error.code)?404:['PLAYER_DEAD','ROLE_FORBIDDEN'].includes(error.code)?403:error.code==='TARGET_FORBIDDEN'?400:409;
       const messages={GAME_NOT_FOUND:'Game not found',CHOICE_NOT_FOUND:'Choice not found',TARGET_NOT_FOUND:'Target not found',GAME_FINISHED:'Game is finished',PHASE_CLOSED:'Phase is closed',WRONG_PHASE:'Action is not allowed in this phase',PLAYER_DEAD:'Eliminated players cannot act',ROLE_FORBIDDEN:'Role cannot perform this action',TARGET_FORBIDDEN:'Invalid target',CHOICE_ALREADY_SUBMITTED:'Choice already submitted'};

@@ -101,6 +101,7 @@ model Game {
   voteDurationSeconds Int
   nightDurationSeconds Int
   participants GameParticipant[]
+  messages ChatMessage[]
   phases GamePhase[]
 }
 model GameParticipant {
@@ -119,6 +120,7 @@ model GameParticipant {
   nightTargets NightAction[] @relation("NightTarget")
   votes VillageVote[] @relation("VoteActor")
   votedBy VillageVote[] @relation("VoteTarget")
+  messages ChatMessage[]
   eliminatedIn GamePhase[] @relation("PhaseVictim")
 
   @@unique([id, gameId])
@@ -174,4 +176,25 @@ model VillageVote {
   createdAt DateTime
 
   @@unique([phaseId, actorId])
+}
+
+enum ChatChannel {
+  PUBLIC
+  WOLVES
+  DEAD
+  POST_GAME
+}
+model ChatMessage {
+  id String @id @default(uuid()) @db.Uuid
+  gameId String @db.Uuid
+  game Game @relation(fields: [gameId], references: [id], onDelete: Restrict)
+  channel ChatChannel
+  authorId String @db.Uuid
+  author GameParticipant @relation(fields: [authorId, gameId], references: [id, gameId], onDelete: Restrict)
+  clientMessageId String @db.Uuid
+  text String @db.VarChar(1000)
+  createdAt DateTime @default(now())
+
+  @@unique([gameId, channel, authorId, clientMessageId])
+  @@index([gameId, channel, createdAt, id])
 }

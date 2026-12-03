@@ -1,5 +1,5 @@
 import { randomBytes, timingSafeEqual } from 'node:crypto';
-import { Router, type Request, type Response } from 'express';
+import { Router, type Request, type Response, type RequestHandler } from 'express';
 import session, { type Store } from 'express-session';
 import { z } from 'zod';
 import { personalProfile } from './domain.js';
@@ -25,6 +25,8 @@ export interface AccountHttpOptions {
   ttlSeconds: number;
   origin: string;
   now?: () => number;
+  sessionMiddleware?: RequestHandler;
+  onSessionRevoked?: (sessionId: string) => void;
 }
 
 const registration = z.strictObject({
@@ -45,20 +47,24 @@ function destroy(req: Request) {
   return new Promise<void>((resolve, reject) => { req.session.destroy((error) => { if (error) reject(error); else resolve(); }); });
 }
 
+export function createSessionMiddleware(options: AccountHttpOptions) {
+  return session({ name: cookieName, secret: options.secret, store: options.sessionStore,
+    resave: false, saveUninitialized: false, rolling: false,
+    cookie: {httpOnly: true, secure: options.secureCookies, sameSite: options.sameSite, path: '/', maxAge: options.ttlSeconds * 1000} });
+}
+
 export function accountRouter(options: AccountHttpOptions) {
   const router = Router();
   const now = options.now ?? Date.now;
   const cookie = { httpOnly: true, secure: options.secureCookies, sameSite: options.sameSite, path: '/' } as const;
   const clearCookie = (res: Response) => { res.clearCookie(cookieName, cookie); };
   router.use(rateLimit(options.limiter, 'api', 300, 60_000));
-  router.use(session({ name: cookieName, secret: options.secret, store: options.sessionStore,
-    resave: false, saveUninitialized: false, rolling: false,
-    cookie: { ...cookie, maxAge: options.ttlSeconds * 1000 } }));
+  router.use(options.sessionMiddleware ?? createSessionMiddleware(options));
   router.use((_req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
   router.use(async (req, res, next) => {
     try {
       if (req.session.issuedAt !== undefined && now() - req.session.issuedAt >= options.ttlSeconds * 1000) {
-        await destroy(req);
+        const id = req.sessionID; await destroy(req); options.onSessionRevoked?.(id);
         clearCookie(res);
         throw new HttpError(401, 'SESSION_EXPIRED', 'Session expired; fetch a new CSRF token');
       }
@@ -96,7 +102,8 @@ export function accountRouter(options: AccountHttpOptions) {
     const input = credentials.safeParse(req.body);
     if (!input.success) throw new HttpError(400, 'VALIDATION_ERROR', 'Invalid email or password');
     const user = await options.service.login(input.data.email, input.data.password);
-    await regenerate(req);
+    const previousSessionId = req.sessionID;
+    await regenerate(req); options.onSessionRevoked?.(previousSessionId);
     req.session.userId = user.id;
     req.session.issuedAt = now();
     req.session.csrfToken = randomBytes(32).toString('hex');
@@ -127,7 +134,7 @@ export function accountRouter(options: AccountHttpOptions) {
   });
   router.delete('/sessions/current', async (req, res) => {
     if (!req.session.userId) throw new HttpError(401, 'UNAUTHENTICATED', 'Authentication required');
-    await destroy(req); clearCookie(res); res.status(204).end();
+    const id = req.sessionID; await destroy(req); options.onSessionRevoked?.(id); clearCookie(res); res.status(204).end();
   });
   return router;
 }

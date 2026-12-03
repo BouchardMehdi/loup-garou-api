@@ -64,7 +64,7 @@ Si le propriétaire part, la propriété passe au membre restant arrivé le plus
 - 429 : limite globale API, création (10/minute/IP) ou tentative d'entrée (10/minute/IP), avec `Retry-After`. Les tentatives incorrectes comptent aussi.
 - 500/503 : erreur interne ou contrôle Redis indisponible, sans détail privé.
 
-Après un échec réseau lors d'une création, ne pas rejouer aveuglément la requête : la création de salons n'est pas idempotente. Après une entrée incertaine, lire sa participation avant de réessayer. Les autres membres doivent relire le détail ; aucune notification `lobby:updated` n'est encore émise et Socket.IO reste fermé.
+Après un échec réseau lors d'une création, ne pas rejouer aveuglément la requête : la création de salons n'est pas idempotente. Après une entrée incertaine, lire sa participation avant de réessayer. Les autres membres doivent relire le détail ; aucune notification `lobby:updated` n’est encore émise. Socket.IO est désormais disponible pour les [chats de partie](chat.md).
 
 ## Garanties de persistance et concurrence
 
